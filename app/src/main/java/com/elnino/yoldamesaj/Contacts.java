@@ -135,7 +135,17 @@ final class Contacts {
     }
 
     /** Söylenen isme göre kişileri puanlayıp sıralar (en iyi başta). */
-    static List<Person> match(List<Person> all, String spoken) {
+    static List<Person> match(List<Person> all, String spoken) { return match(all, spoken, 0.55); }
+
+    static Person byName(List<Person> all, String name) {
+        if (name == null) return null;
+        String n = norm(name);
+        if (n.isEmpty()) return null;
+        for (Person p : all) if (norm(p.name).equals(n)) return p;
+        return null;
+    }
+
+    static List<Person> match(List<Person> all, String spoken, double min) {
         List<String> fs = forms(spoken);
         List<Person> res = new ArrayList<Person>();
         for (Person p : all) {
@@ -144,7 +154,7 @@ final class Contacts {
             double best = 0;
             for (String f : fs) best = Math.max(best, score(cn, f));
             if (p.onWhatsApp) best += 0.03;
-            if (best >= 0.55) {
+            if (best >= min) {
                 p.score = best;
                 res.add(p);
             }

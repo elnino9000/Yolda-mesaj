@@ -82,6 +82,8 @@ public class SendActivity extends Activity {
     private ObjectAnimator pulse;
 
     // konuşma tanıma
+    private final VoiceRecorder vrec = new VoiceRecorder();
+    private boolean aiFailed = false;
     private SpeechRecognizer rec;
     private final List<ComponentName> cands = new ArrayList<ComponentName>();
     private int candIdx = 0;
@@ -141,6 +143,7 @@ public class SendActivity extends Activity {
         visible = false;
         h.removeCallbacksAndMessages(null);
         destroyRecognizer();
+        vrec.cancel();
         super.onDestroy();
     }
 
@@ -210,6 +213,13 @@ public class SendActivity extends Activity {
         live = Ui.text(this, "", 28, true, Color.WHITE);
         live.setGravity(Gravity.CENTER);
         box.addView(live, Ui.lp(-1, -2, Ui.dp(this, 30)));
+        if (st == ST_CMD) {
+            TextView rb = Ui.button(this, "📒  Rehberden seç", Ui.CARD2, Ui.CARD2);
+            rb.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showContactList(); }
+            });
+            box.addView(rb, Ui.lp(-1, -2, Ui.dp(this, 30)));
+        }
         idleTimer();
     }
 
@@ -223,6 +233,7 @@ public class SendActivity extends Activity {
         m.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (vrec.isRunning()) { vrec.finish(); return; } // konuşmam bitti
                 if (listening) stopListening(); else listenSoon();
             }
         });
@@ -253,8 +264,9 @@ public class SendActivity extends Activity {
         state = ST_PICK;
         clear();
         box.addView(closeRow());
-        box.addView(Ui.text(this, "Hangisi?", 34, true, Color.WHITE), Ui.lp(-1, -2, Ui.dp(this, 8)));
-        box.addView(Ui.text(this, "\"" + said + "\" için birden fazla kişi buldum.", 18, false, Ui.GRAY),
+        stopListening();
+        box.addView(Ui.text(this, "Bunlardan biri mi?", 34, true, Color.WHITE), Ui.lp(-1, -2, Ui.dp(this, 8)));
+        box.addView(Ui.text(this, "Duyduğum: \"" + said + "\"", 18, false, Ui.GRAY),
                 Ui.lp(-1, -2, Ui.dp(this, 8)));
         int n = Math.min(5, list.size());
         for (int i = 0; i < n; i++) {
@@ -269,12 +281,77 @@ public class SendActivity extends Activity {
             });
             box.addView(row, Ui.lp(-1, -2, Ui.dp(this, 12)));
         }
-        TextView again = Ui.button(this, "🎤  Tekrar söyle", Ui.CARD2, Ui.CARD2);
+        TextView all = Ui.button(this, "📒  Tüm rehber", Ui.CARD2, Ui.CARD2);
+        all.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showContactList(); }
+        });
+        box.addView(all, Ui.lp(-1, -2, Ui.dp(this, 24)));
+        TextView again = Ui.button(this, "🎤  Tekrar söyle", Ui.BLUE, Ui.PURPLE);
         again.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { start(); }
         });
-        box.addView(again, Ui.lp(-1, -2, Ui.dp(this, 24)));
+        box.addView(again, Ui.lp(-1, -2, Ui.dp(this, 12)));
+        idleTimer();
+    }
+
+    /** Rehber listesi: aramalı, dokununca seçilir. */
+    private void showContactList() {
+        state = ST_PICK;
+        stopListening();
+        clear();
+        box.addView(closeRow());
+        box.addView(Ui.text(this, "Rehber", 34, true, Color.WHITE), Ui.lp(-1, -2, Ui.dp(this, 8)));
+        final EditText search = new EditText(this);
+        search.setHint("Ara…");
+        search.setHintTextColor(Ui.GRAY);
+        search.setTextColor(Color.WHITE);
+        search.setTextSize(22);
+        search.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        search.setSingleLine(true);
+        int sp = Ui.dp(this, 16);
+        search.setPadding(sp, sp, sp, sp);
+        search.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 18)));
+        box.addView(search, Ui.lp(-1, -2, Ui.dp(this, 12)));
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        box.addView(list, Ui.lp(-1, -2, Ui.dp(this, 4)));
+        final List<Contacts.Person> sorted = new ArrayList<Contacts.Person>(people == null
+                ? new ArrayList<Contacts.Person>() : people);
+        final java.text.Collator col = java.text.Collator.getInstance(new Locale("tr", "TR"));
+        java.util.Collections.sort(sorted, new java.util.Comparator<Contacts.Person>() {
+            @Override public int compare(Contacts.Person a, Contacts.Person b) {
+                if (a.onWhatsApp != b.onWhatsApp) return a.onWhatsApp ? -1 : 1;
+                return col.compare(a.name, b.name);
+            }
+        });
+        final Runnable fill = new Runnable() {
+            @Override public void run() {
+                list.removeAllViews();
+                String q = Contacts.norm(search.getText().toString());
+                int shown = 0;
+                for (final Contacts.Person p : sorted) {
+                    if (!q.isEmpty() && !Contacts.norm(p.name).contains(q)) continue;
+                    TextView row = Ui.text(SendActivity.this, p.name + (p.onWhatsApp ? "" : "  (WhatsApp?)"),
+                            22, true, Color.WHITE);
+                    int pd = Ui.dp(SendActivity.this, 16);
+                    row.setPadding(pd, pd, pd, pd);
+                    row.setBackground(Ui.round(Ui.CARD, Ui.dp(SendActivity.this, 16)));
+                    row.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) { choose(p); }
+                    });
+                    list.addView(row, Ui.lp(-1, -2, Ui.dp(SendActivity.this, 8)));
+                    if (++shown >= 150) break;
+                }
+                if (shown == 0) list.addView(Ui.text(SendActivity.this, "Kimse bulunamadı", 18, false, Ui.GRAY));
+            }
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) { fill.run(); idleTimer(); }
+        });
+        fill.run();
         idleTimer();
     }
 
@@ -456,8 +533,9 @@ public class SendActivity extends Activity {
             }
             List<Contacts.Person> found = Contacts.match(people, who);
             if (found.isEmpty()) {
-                showListen(ST_CMD, "Bulamadım", "Rehberde \"" + who + "\" yok. Tekrar söyle.");
-                listenSoon();
+                List<Contacts.Person> loose = Contacts.match(people, who, 0.3);
+                if (loose.isEmpty()) showContactList();
+                else showPicker(loose, who);
                 return;
             }
             Contacts.Person best = found.get(0);
@@ -601,7 +679,8 @@ public class SendActivity extends Activity {
         h.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (round == listenRound && !isFinishing()) startListening();
+                if (round != listenRound || isFinishing()) return;
+                if (useAi()) startAiListening(); else startListening();
             }
         }, 280);
     }
@@ -708,6 +787,7 @@ public class SendActivity extends Activity {
     }
 
     private void stopListening() {
+        vrec.cancel();
         listenRound++;
         listening = false;
         setPulse(false);
@@ -719,6 +799,116 @@ public class SendActivity extends Activity {
             try { rec.cancel(); } catch (Exception ignored) { }
             try { rec.destroy(); } catch (Exception ignored) { }
             rec = null;
+        }
+    }
+
+    // ---------------- Yapay zekâ ile tanıma (Gemini) ----------------
+
+    private boolean useAi() {
+        return !aiFailed && !Prefs.geminiKey(this).isEmpty();
+    }
+
+    private void startAiListening() {
+        listening = true;
+        setPulse(true);
+        if (live != null) live.setText("Dinliyorum…");
+        final int myState = state;
+        vrec.start(new VoiceRecorder.Listener() {
+            @Override public void onLevel(float level) {
+                if (micBtn != null && pulse == null) {
+                    micBtn.setScaleX(1f + level * 0.35f);
+                    micBtn.setScaleY(1f + level * 0.35f);
+                }
+            }
+            @Override public void onSpeechStart() {
+                if (pulse != null) { pulse.cancel(); pulse = null; }
+                if (micBtn != null) micBtn.setAlpha(1f);
+                if (live != null) live.setText("Dinliyorum… (bitince sus ya da mikrofona dokun)");
+            }
+            @Override public void onDone(byte[] wav, String effects) {
+                listening = false;
+                setPulse(false);
+                if (state != myState || isFinishing()) return;
+                if (live != null) live.setText("Anlıyorum…");
+                Prefs.log(SendActivity.this, "Kayıt bitti (" + (wav.length / 32000) + " sn, " + effects + ")");
+                String prompt = myState == ST_CMD ? Gemini.cmdPrompt(namesForAi())
+                        : Gemini.msgPrompt(target != null ? target.name : "kişi");
+                final int round = listenRound;
+                Gemini.ask(Prefs.geminiKey(SendActivity.this), prompt, wav, new Gemini.Callback() {
+                    @Override public void onResult(org.json.JSONObject j) {
+                        if (round != listenRound || state != myState || isFinishing()) return;
+                        Prefs.log(SendActivity.this, "Yapay zekâ: " + j.toString());
+                        handleAi(j);
+                    }
+                    @Override public void onError(String msg) {
+                        if (round != listenRound || isFinishing()) return;
+                        Prefs.log(SendActivity.this, "Yapay zekâ hatası: " + msg);
+                        aiFailed = true;
+                        if (live != null) live.setText("Yapay zekâya ulaşılamadı, Google ile tekrar dinliyorum…");
+                        listenSoon();
+                    }
+                });
+            }
+            @Override public void onError(String msg) {
+                listening = false;
+                setPulse(false);
+                if (live != null) live.setText(msg);
+            }
+        });
+    }
+
+    private List<String> namesForAi() {
+        List<String> n = new ArrayList<String>();
+        if (people == null) return n;
+        for (Contacts.Person p : people) if (p.onWhatsApp && !n.contains(p.name)) n.add(p.name);
+        if (n.isEmpty()) for (Contacts.Person p : people) if (!n.contains(p.name)) n.add(p.name);
+        return n.size() > 900 ? n.subList(0, 900) : n;
+    }
+
+    private void handleAi(org.json.JSONObject j) {
+        if (state == ST_CMD) {
+            String yazi = j.optString("yazi", "");
+            String kisi = j.optString("kisi", "");
+            String msg = j.optString("mesaj", "");
+            message = cleanMsg(msg);
+            alternatives.clear();
+            Contacts.Person p = Contacts.byName(people, kisi);
+            List<Contacts.Person> cands = new ArrayList<Contacts.Person>();
+            org.json.JSONArray ad = j.optJSONArray("adaylar");
+            if (ad != null) {
+                for (int k = 0; k < ad.length(); k++) {
+                    Contacts.Person c = Contacts.byName(people, ad.optString(k));
+                    if (c != null && !cands.contains(c)) cands.add(c);
+                }
+            }
+            if (p != null && (cands.isEmpty() || (cands.size() == 1 && cands.get(0) == p))) {
+                choose(p);
+                return;
+            }
+            if (p != null && !cands.contains(p)) cands.add(0, p);
+            if (cands.isEmpty() && !kisi.isEmpty()) cands = Contacts.match(people, kisi, 0.3);
+            if (cands.isEmpty()) {
+                String who = parseCmd(yazi)[0];
+                if (!who.isEmpty()) cands = Contacts.match(people, who, 0.3);
+            }
+            if (cands.isEmpty()) showContactList();
+            else if (cands.size() == 1) choose(cands.get(0));
+            else showPicker(cands, yazi.isEmpty() ? kisi : yazi);
+        } else if (state == ST_MSG) {
+            message = cleanMsg(j.optString("mesaj", ""));
+            alternatives.clear();
+            org.json.JSONArray al = j.optJSONArray("alternatifler");
+            if (al != null) {
+                for (int k = 0; k < al.length(); k++) {
+                    String a = cleanMsg(al.optString(k));
+                    if (!a.isEmpty() && !a.equals(message) && !alternatives.contains(a)) alternatives.add(a);
+                }
+            }
+            if (message.isEmpty()) {
+                if (live != null) live.setText("Duyamadım. Mikrofona dokunup tekrar söyle.");
+                return;
+            }
+            showConfirm();
         }
     }
 

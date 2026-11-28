@@ -117,6 +117,8 @@ public class MainActivity extends Activity {
                     @Override public void onClick(View v) { openAssistantSettings(); }
                 });
 
+        aiCard();
+
         section("AYARLAR");
         toggle("Uygulama açık", "Kapatırsan ses kısma tuşu normal çalışır.",
                 Prefs.enabled(this), new Switch.OnCheckedChangeListener() {
@@ -175,6 +177,65 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { Prefs.clearLog(MainActivity.this); render(); }
         });
         card.addView(clr);
+        box.addView(card, Ui.lp(-1, -2, Ui.dp(this, 12)));
+    }
+
+    /** Yapay zekâ ses tanıma: Gemini anahtarı. */
+    private void aiCard() {
+        section("EN İYİ SES TANIMA (YAPAY ZEKÂ)");
+        final boolean has = !Prefs.geminiKey(this).isEmpty();
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 18);
+        card.setPadding(p, p, p, p);
+        card.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 20)));
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(Ui.text(this, "Google Gemini ile anla", 21, true, Color.WHITE),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(Ui.text(this, has ? "✓ Açık" : "Kapalı", 20, true, has ? Ui.GREEN : Ui.GRAY));
+        card.addView(row);
+        card.addView(Ui.text(this,
+                "Gürültü engelleme açık mikrofonla kaydeder, sesi Google'ın yapay zekâsı yazıya döker. "
+                        + "Araç gürültüsünde bile çok daha doğru anlar, rehberden kişiyi kendisi bulur. Ücretsizdir; "
+                        + "sadece bir kez anahtar alman gerekir.\n"
+                        + "Not: Ücretsiz kullanımda Google kayıtları ürünlerini geliştirmek için kullanabilir. "
+                        + "İnternet yoksa telefonun normal ses tanıması kullanılır.",
+                16, false, Ui.GRAY), Ui.lp(-1, -2, Ui.dp(this, 6)));
+
+        TextView get = Ui.button(this, "1) Ücretsiz anahtar al", Ui.BLUE, Ui.PURPLE);
+        get.setTextSize(18);
+        get.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")));
+            }
+        });
+        card.addView(get, Ui.lp(-1, -2, Ui.dp(this, 12)));
+
+        final android.widget.EditText key = new android.widget.EditText(this);
+        key.setHint("2) Anahtarı buraya yapıştır");
+        key.setHintTextColor(Ui.GRAY);
+        key.setTextColor(Color.WHITE);
+        key.setTextSize(16);
+        key.setSingleLine(true);
+        key.setText(Prefs.geminiKey(this));
+        int kp = Ui.dp(this, 14);
+        key.setPadding(kp, kp, kp, kp);
+        key.setBackground(Ui.round(Ui.CARD2, Ui.dp(this, 14)));
+        card.addView(key, Ui.lp(-1, -2, Ui.dp(this, 12)));
+
+        TextView save = Ui.button(this, "3) Kaydet", Ui.GREEN, 0xFF00B894);
+        save.setTextSize(18);
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String k = key.getText().toString().trim();
+                Prefs.setGeminiKey(MainActivity.this, k);
+                Toast.makeText(MainActivity.this, k.isEmpty() ? "Yapay zekâ kapatıldı" : "Kaydedildi. Şimdi dene'ye bas.",
+                        Toast.LENGTH_SHORT).show();
+                render();
+            }
+        });
+        card.addView(save, Ui.lp(-1, -2, Ui.dp(this, 10)));
         box.addView(card, Ui.lp(-1, -2, Ui.dp(this, 12)));
     }
 

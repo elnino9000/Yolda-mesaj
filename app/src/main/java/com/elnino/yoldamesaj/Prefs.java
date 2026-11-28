@@ -36,6 +36,9 @@ final class Prefs {
     static String logText(Context c) { return p(c).getString("kayit", ""); }
     static void clearLog(Context c) { p(c).edit().remove("kayit").apply(); }
 
+    static String geminiKey(Context c) { return p(c).getString("gemini", "").trim(); }
+    static void setGeminiKey(Context c, String v) { p(c).edit().putString("gemini", v == null ? "" : v.trim()).apply(); }
+
     /** Çalışan konuşma tanıyıcıyı hatırla. */
     static String goodRecognizer(Context c) { return p(c).getString("tanici", null); }
     static void setGoodRecognizer(Context c, String v) { p(c).edit().putString("tanici", v).apply(); }
