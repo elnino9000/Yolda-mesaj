@@ -790,6 +790,7 @@ public class SendActivity extends Activity {
 
     private void stopListening() {
         vrec.cancel();
+        resumeMusic();
         aiWaiting = false;
         listenRound++;
         listening = false;
@@ -811,7 +812,44 @@ public class SendActivity extends Activity {
         return !aiFailed && !Prefs.geminiKey(this).isEmpty();
     }
 
+    private Object focusReq;
+
+    /** Dinlerken telefonda çalan müziği duraklat; bitince devam eder. */
+    private void pauseMusic() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26) {
+                android.media.AudioFocusRequest r = new android.media.AudioFocusRequest.Builder(
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                        .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build())
+                        .build();
+                am.requestAudioFocus(r);
+                focusReq = r;
+            } else {
+                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
+                focusReq = "eski";
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private void resumeMusic() {
+        if (focusReq == null) return;
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26 && focusReq instanceof android.media.AudioFocusRequest) {
+                am.abandonAudioFocusRequest((android.media.AudioFocusRequest) focusReq);
+            } else {
+                am.abandonAudioFocus(null);
+            }
+        } catch (Exception ignored) { }
+        focusReq = null;
+    }
+
     private void startAiListening() {
+        pauseMusic();
         listening = true;
         setPulse(true);
         if (live != null) live.setText("Dinliyorum…");
@@ -829,6 +867,7 @@ public class SendActivity extends Activity {
                 if (live != null) live.setText("Dinliyorum… (bitince sus ya da mikrofona dokun)");
             }
             @Override public void onDone(byte[] wav, String effects) {
+                resumeMusic();
                 listening = false;
                 setPulse(false);
                 if (state != myState || isFinishing()) return;
@@ -862,11 +901,12 @@ public class SendActivity extends Activity {
                 });
             }
             @Override public void onError(String msg) {
+                resumeMusic();
                 listening = false;
                 setPulse(false);
                 if (live != null) live.setText(msg);
             }
-        });
+        }, myState == ST_CMD ? 10 : 20);
     }
 
     private List<String> namesForAi() {

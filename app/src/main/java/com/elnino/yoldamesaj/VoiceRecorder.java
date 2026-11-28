@@ -33,8 +33,13 @@ final class VoiceRecorder {
 
     boolean isRunning() { return running; }
 
-    void start(final Listener l) {
+    private int maxSeconds = 15;
+
+    void start(final Listener l) { start(l, 15); }
+
+    void start(final Listener l, int maxSec) {
         if (running) return;
+        maxSeconds = maxSec;
         running = true;
         stopNow = false;
         thread = new Thread(new Runnable() {
@@ -92,10 +97,11 @@ final class VoiceRecorder {
             boolean speech = false;
             int speechFrames = 0;
             int silentFrames = 0;
-            final int calib = 15;         // ilk 300 ms gürültü ölçümü
-            final int endSilence = 75;    // 1,5 sn sessizlik → bitti
-            final int maxFrames = 50 * 25; // en fazla 25 sn
-            final int noSpeechMax = 50 * 7; // 7 sn hiç konuşma yoksa
+            double speechLevel = 0;       // konuşmanın ortalama gücü
+            final int calib = 15;         // ilk 300 ms ortam sesi ölçümü
+            final int endSilence = 50;    // 1 sn konuşma yok → bitti
+            final int maxFrames = 50 * maxSeconds;
+            final int noSpeechMax = 50 * 6; // 6 sn hiç konuşma yoksa
 
             while (running && !stopNow) {
                 int n = ar.read(frame, 0, frame.length);
@@ -127,7 +133,10 @@ final class VoiceRecorder {
                     }
                     if (frames > noSpeechMax) break;
                 } else {
-                    if (rms < stopTh) silentFrames++; else silentFrames = 0;
+                    // arkada müzik/radyo varsa: konuşmanın gücünün %45'inin altı "sessizlik" sayılır
+                    if (rms > stopTh) speechLevel = speechLevel == 0 ? rms : speechLevel * 0.95 + rms * 0.05;
+                    double endTh = Math.max(stopTh, speechLevel * 0.45);
+                    if (rms < endTh) silentFrames++; else silentFrames = 0;
                     if (silentFrames >= endSilence) break;
                 }
                 if (frames >= maxFrames) break;
