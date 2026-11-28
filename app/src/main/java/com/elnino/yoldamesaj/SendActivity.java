@@ -146,6 +146,7 @@ public class SendActivity extends Activity {
     private void start() {
         target = null;
         message = "";
+        alternatives.clear();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
                 || checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             showInfo("İzin gerekli", "Uygulamayı açıp mikrofon ve rehber izinlerini ver.");
@@ -303,6 +304,29 @@ public class SendActivity extends Activity {
         msgEdit.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 20)));
         box.addView(msgEdit, Ui.lp(-1, -2, Ui.dp(this, 8)));
 
+        if (!alternatives.isEmpty()) {
+            box.addView(Ui.text(this, "Yoksa bunu mu dedin?", 16, true, Ui.GRAY), Ui.lp(-1, -2, Ui.dp(this, 14)));
+            int n = Math.min(3, alternatives.size());
+            for (int k = 0; k < n; k++) {
+                final String a = alternatives.get(k);
+                TextView alt = Ui.text(this, a, 20, true, Color.WHITE);
+                int ap = Ui.dp(this, 14);
+                alt.setPadding(ap, ap, ap, ap);
+                alt.setBackground(Ui.round(Ui.CARD2, Ui.dp(this, 16)));
+                alt.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String old = msgEdit.getText().toString();
+                        alternatives.remove(a);
+                        if (!old.isEmpty()) alternatives.add(0, old);
+                        message = a;
+                        showConfirm();
+                    }
+                });
+                box.addView(alt, Ui.lp(-1, -2, Ui.dp(this, 8)));
+            }
+        }
+
         TextView send = Ui.button(this, "GÖNDER  ➤", Ui.GREEN, 0xFF00B894);
         send.setTextSize(28);
         send.setOnClickListener(new View.OnClickListener() {
@@ -345,6 +369,63 @@ public class SendActivity extends Activity {
     }
 
     // ---------------- Akış ----------------
+
+    /** "aşkıma mesaj gönder beş dakikaya oradayım" → {"aşkıma", "beş dakikaya oradayım"} */
+    private String[] parseCmd(String text) {
+        String t = text.trim();
+        String low = t.toLowerCase(new Locale("tr", "TR"));
+        String who, msg = "";
+        Matcher m = CMD.matcher(low);
+        if (m.find()) {
+            who = m.group(1);
+            msg = t.length() == low.length() ? t.substring(m.start(2)) : m.group(2);
+        } else {
+            Matcher m2 = CMD_SHORT.matcher(low);
+            if (m2.find()) {
+                who = m2.group(1);
+                msg = t.length() == low.length() ? t.substring(m2.start(2)) : m2.group(2);
+            } else {
+                who = low;
+            }
+        }
+        who = who.replaceAll("(whatsapp|vatsap|watsap)\\S*", "").replaceAll("\\s+", " ").trim();
+        return new String[]{who, msg};
+    }
+
+    /** Birden fazla tahmin geldiyse rehberle en iyi eşleşeni seç, diğerlerini seçenek olarak sakla. */
+    private void onHeardAll(ArrayList<String> r) {
+        alternatives.clear();
+        if (state == ST_CMD) {
+            String best = r.get(0);
+            if (r.size() > 1 && people != null) {
+                double bestScore = -1;
+                for (String alt : r) {
+                    String who = parseCmd(alt)[0];
+                    if (who.isEmpty()) continue;
+                    List<Contacts.Person> f = Contacts.match(people, who);
+                    double sc = f.isEmpty() ? 0 : f.get(0).score;
+                    if (sc > bestScore + 0.02) { bestScore = sc; best = alt; }
+                }
+            }
+            String bestMsg = cleanMsg(parseCmd(best)[1]);
+            for (String alt : r) {
+                if (alt.equals(best)) continue;
+                String m = cleanMsg(parseCmd(alt)[1]);
+                if (!m.isEmpty() && !m.equals(bestMsg) && !alternatives.contains(m)) alternatives.add(m);
+            }
+            if (live != null) live.setText(best);
+            onHeard(best);
+            return;
+        }
+        String first = cleanMsg(r.get(0));
+        for (int k = 1; k < r.size(); k++) {
+            String a = cleanMsg(r.get(k));
+            if (!a.isEmpty() && !a.equals(first) && !alternatives.contains(a)) alternatives.add(a);
+        }
+        onHeard(r.get(0));
+    }
+
+    private final ArrayList<String> alternatives = new ArrayList<String>();
 
     private void onHeard(String text) {
         String t = text.trim();
@@ -482,14 +563,15 @@ public class SendActivity extends Activity {
     private void buildCandidates() {
         cands.clear();
         PackageManager pm = getPackageManager();
+        // önce Google'ın internetli tanıyıcısı (en doğru ve gürültüye en dayanıklı)
+        addIf(pm, GOOGLE_APP);
+        addIf(pm, GOOGLE_TTS);
         String good = Prefs.goodRecognizer(this);
         if (good != null) {
             ComponentName c = ComponentName.unflattenFromString(good);
-            if (c != null && exists(pm, c)) cands.add(c);
+            if (c != null) addIf(pm, c);
         }
         if (!cands.contains(null)) cands.add(null); // sistem varsayılanı
-        addIf(pm, GOOGLE_APP);
-        addIf(pm, GOOGLE_TTS);
         try {
             List<ResolveInfo> all = pm.queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0);
             for (ResolveInfo ri : all) {
@@ -575,8 +657,10 @@ public class SendActivity extends Activity {
                     return;
                 }
                 Prefs.setGoodRecognizer(SendActivity.this, c == null ? null : c.flattenToString());
+                Prefs.log(SendActivity.this, "Ses tanıma: " + (c == null ? "telefonun varsayılanı" : c.getPackageName())
+                        + " → \"" + r.get(0) + "\"");
                 if (live != null) live.setText(r.get(0));
-                onHeard(r.get(0));
+                onHeardAll(r);
             }
             @Override public void onPartialResults(Bundle partial) {
                 ArrayList<String> r = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -589,7 +673,19 @@ public class SendActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR");
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false); // internetli tanıma daha doğru
+        if (Build.VERSION.SDK_INT >= 33 && state == ST_CMD && people != null) {
+            // rehberdeki isimleri tanıyıcıya önceden söyle
+            ArrayList<String> names = new ArrayList<String>();
+            for (Contacts.Person p : people) {
+                if (p.onWhatsApp && names.size() < 400) names.add(p.name);
+            }
+            for (Contacts.Person p : people) {
+                if (!p.onWhatsApp && names.size() < 400) names.add(p.name);
+            }
+            i.putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", names);
+        }
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
