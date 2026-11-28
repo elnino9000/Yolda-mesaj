@@ -87,6 +87,7 @@ public class KeyService extends AccessibilityService {
         }
         registerVolumeWatch();
         Prefs.log(this, "Servis çalışıyor");
+        SilenceService.start(this);
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null && !pm.isInteractive()) startScreenOffListening();
     }

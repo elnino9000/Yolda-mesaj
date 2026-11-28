@@ -48,6 +48,10 @@ public class MainActivity extends Activity {
     private void render() {
         box.removeAllViews();
         box.addView(Ui.text(this, "Yolda Mesaj", 38, true, Color.WHITE));
+        String ver = "";
+        try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        box.addView(Ui.text(this, "Sürüm " + ver, 15, true, Ui.GREEN));
+        SilenceService.start(this);
         box.addView(Ui.text(this,
                 "Ses kısma tuşuna iki kez hızlıca bas → \"Aşkıma mesaj gönder\" de → mesajını söyle → "
                         + "yazılı halini gör → GÖNDER. Mesaj WhatsApp'tan gider.",
@@ -108,12 +112,14 @@ public class MainActivity extends Activity {
                 Prefs.enabled(this), new Switch.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
                         Prefs.setEnabled(MainActivity.this, v);
+                        if (v) SilenceService.start(MainActivity.this); else SilenceService.stop(MainActivity.this);
                     }
                 });
         toggle("Ekran kapalıyken de çalışsın", "Ekran kapalıyken iki kez basınca ekran uyanır.",
                 Prefs.screenOff(this), new Switch.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
                         Prefs.setScreenOff(MainActivity.this, v);
+                        if (v) SilenceService.start(MainActivity.this); else SilenceService.stop(MainActivity.this);
                     }
                 });
         toggle("Kişiden sonra hemen dinlesin", "Kapalıysa mesaj için mikrofona dokunursun.",
