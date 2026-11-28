@@ -63,9 +63,9 @@ public class SendActivity extends Activity {
             "com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService");
 
     private static final Pattern CMD = Pattern.compile(
-            "(?U)^(.*?)\\s*\\b(?:bir\\s+)?(?:mesaj\\w*|whatsapp\\w*|vatsap\\w*)\\s+(?:gönder|at|yolla|ilet|yaz|geç)\\w*\\b\\s*(.*)$");
+            "^(.*?)\\s*\\b(?:bir\\s+)?(?:mesaj\\w*|whatsapp\\w*|vatsap\\w*)\\s+(?:gönder|at|yolla|ilet|yaz|geç)\\w*\\b\\s*(.*)$");
     private static final Pattern CMD_SHORT = Pattern.compile(
-            "(?U)^(.*?)\\s+(?:yaz|gönder|yolla)\\b\\s*(.*)$");
+            "^(.*?)\\s+(?:yaz|gönder|yolla)\\b\\s*(.*)$");
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private int state = ST_CMD;
@@ -364,7 +364,7 @@ public class SendActivity extends Activity {
                     who = low; // sadece isim söylendi
                 }
             }
-            who = who.replaceAll("(?U)(whatsapp|vatsap|watsap)\\S*", "").replaceAll("\\s+", " ").trim();
+            who = who.replaceAll("(whatsapp|vatsap|watsap)\\S*", "").replaceAll("\\s+", " ").trim();
             message = cleanMsg(msg);
             if (who.isEmpty()) {
                 showListen(ST_CMD, "Kime yazalım?", "Kişinin adını rehberdeki gibi söyle");
