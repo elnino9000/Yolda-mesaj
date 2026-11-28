@@ -41,14 +41,24 @@
         <!-- Tuşa iki kez basınca açılan, kilit ekranının üstünde görünen ekran -->
         <activity
             android:name=".SendActivity"
-            android:exported="false"
+            android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:taskAffinity="com.elnino.yoldamesaj.gonder"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:screenOrientation="unspecified"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <!-- Dijital yardımcı olarak seçilince güç tuşunu basılı tutmak bu ekranı açar -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".SilenceService"

@@ -13,7 +13,7 @@ final class Prefs {
     static boolean enabled(Context c) { return p(c).getBoolean("acik", true); }
     static void setEnabled(Context c, boolean v) { p(c).edit().putBoolean("acik", v).apply(); }
 
-    static boolean screenOff(Context c) { return p(c).getBoolean("ekran_kapali", true); }
+    static boolean screenOff(Context c) { return p(c).getBoolean("ekran_kapali", false); }
     static void setScreenOff(Context c, boolean v) { p(c).edit().putBoolean("ekran_kapali", v).apply(); }
 
     static boolean autoListenMessage(Context c) { return p(c).getBoolean("oto_dinle", true); }

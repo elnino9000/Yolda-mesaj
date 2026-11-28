@@ -107,6 +107,16 @@ public class MainActivity extends Activity {
                     @Override public void onClick(View v) { open(new Intent(Settings.ACTION_SETTINGS)); }
                 });
 
+        boolean asst = isAssistant();
+        step(asst, "6. Güç tuşu kısayolu (ekran kapalıyken)",
+                "Xiaomi ekran kapalıyken ses tuşunu uygulamalara vermiyor. Bunun yerine güç tuşunu "
+                        + "yarım saniye basılı tut: ekran kapalı da olsa mesaj ekranı açılır.\n"
+                        + "Açılan sayfada \"Dijital asistan uygulaması\" (veya \"Varsayılan dijital yardımcı\") "
+                        + "kısmından Yolda Mesaj'ı seç.",
+                "Ayarları aç", new View.OnClickListener() {
+                    @Override public void onClick(View v) { openAssistantSettings(); }
+                });
+
         section("AYARLAR");
         toggle("Uygulama açık", "Kapatırsan ses kısma tuşu normal çalışır.",
                 Prefs.enabled(this), new Switch.OnCheckedChangeListener() {
@@ -115,7 +125,8 @@ public class MainActivity extends Activity {
                         if (v) SilenceService.start(MainActivity.this); else SilenceService.stop(MainActivity.this);
                     }
                 });
-        toggle("Ekran kapalıyken de çalışsın", "Ekran kapalıyken iki kez basınca ekran uyanır.",
+        toggle("Ekran kapalıyken ses tuşu (deneysel)",
+                "Senin telefonda çalışmadı. Açarsan kalıcı bir bildirim çıkar. Güç tuşu kısayolunu kullan.",
                 Prefs.screenOff(this), new Switch.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
                         Prefs.setScreenOff(MainActivity.this, v);
@@ -214,6 +225,27 @@ public class MainActivity extends Activity {
         s.setOnCheckedChangeListener(l);
         card.addView(s);
         box.addView(card, Ui.lp(-1, -2, Ui.dp(this, 12)));
+    }
+
+    private boolean isAssistant() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.app.role.RoleManager rm = getSystemService(android.app.role.RoleManager.class);
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                    return rm.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT);
+                }
+            }
+            String a = Settings.Secure.getString(getContentResolver(), "assistant");
+            return a != null && a.startsWith(getPackageName() + "/");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void openAssistantSettings() {
+        if (open(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))) return;
+        if (open(new Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS"))) return;
+        open(new Intent(Settings.ACTION_SETTINGS));
     }
 
     private boolean hasPerms() {
