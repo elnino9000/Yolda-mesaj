@@ -9,7 +9,10 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.media.VolumeProvider;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -149,14 +152,60 @@ public class KeyService extends AccessibilityService {
     }
 
     // ---------------- Ekran kapalıyken ----------------
+    //
+    // Xiaomi, ekran kapalıyken ses tuşlarını sadece ses çalan uygulamaya iletiyor.
+    // Bu yüzden ekran kapalıyken duyulmayan (tamamen sessiz) bir ses çalınır.
+    // Tuş iki yoldan yakalanır:
+    //  1) ses kontrol oturumu (onAdjustVolume)
+    //  2) müzik sesinin bir kademe azalması (VOLUME_CHANGED)
+
+    private AudioTrack silence;
+    private boolean volReceiverOn = false;
+    private int raisedFrom = -1;      // ekran kapanınca ses 0 ise kısabilmek için yükseltildi
+    private int volBeforePress = -1;  // iki basıştan önceki ses seviyesi
+    private long ignoreVolUntil = 0;  // kendi yaptığımız değişiklikleri sayma
+
+    private final BroadcastReceiver volReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            int type = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
+            if (type != AudioManager.STREAM_MUSIC) return;
+            int now = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1);
+            int prev = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1);
+            if (SystemClock.uptimeMillis() < ignoreVolUntil) return;
+            if (now < 0 || prev < 0 || now == prev) return;
+            Prefs.log(KeyService.this, "Ekran kapalı: müzik sesi " + prev + " → " + now);
+            if (now < prev) onScreenOffMusicDown(prev);
+        }
+    };
 
     private void startScreenOffListening() {
         if (!Prefs.enabled(this) || !Prefs.screenOff(this)) return;
         if (session != null) return;
+        // 1) sessiz ses
+        startSilence();
+        // 2) ses 0 ise 1 kademe aç (yoksa kısma tuşu bir şey değiştirmez)
+        try {
+            int v = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            raisedFrom = -1;
+            if (v < 2) {
+                raisedFrom = v;
+                ignoreVolUntil = SystemClock.uptimeMillis() + 500;
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0);
+            }
+        } catch (Exception ignored) { }
+        // 3) ses değişimini dinle
+        try {
+            IntentFilter f = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(volReceiver, f, Context.RECEIVER_EXPORTED);
+            else registerReceiver(volReceiver, f);
+            volReceiverOn = true;
+        } catch (Exception ignored) { }
+        // 4) ses kontrol oturumu
         try {
             session = new MediaSession(this, "YoldaMesaj");
             session.setPlaybackState(new PlaybackState.Builder()
-                    .setState(PlaybackState.STATE_PLAYING, 0, 0f)
+                    .setState(PlaybackState.STATE_PLAYING, 0, 1f)
                     .build());
             session.setPlaybackToRemote(new VolumeProvider(
                     VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
@@ -166,16 +215,61 @@ public class KeyService extends AccessibilityService {
                 }
             });
             session.setActive(true);
-            Prefs.log(this, "Ekran kapalı dinleme açıldı");
+            Prefs.log(this, "Ekran kapalı dinleme açıldı" + (silence != null ? " (sessiz ses çalıyor)" : ""));
         } catch (Exception ex) {
             session = null;
             Prefs.log(this, "Ekran kapalı dinleme AÇILAMADI: " + ex.getMessage());
         }
     }
 
+    private void startSilence() {
+        if (silence != null) return;
+        try {
+            int rate = 8000;
+            int n = rate / 2; // yarım saniyelik sessizlik, sürekli tekrar
+            AudioTrack t = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build())
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(rate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(n * 2)
+                    .build();
+            t.write(new short[n], 0, n);
+            t.setLoopPoints(0, n, -1);
+            t.play();
+            silence = t;
+        } catch (Exception e) {
+            silence = null;
+            Prefs.log(this, "Sessiz ses başlatılamadı: " + e.getMessage());
+        }
+    }
+
     private void stopScreenOffListening() {
         h.removeCallbacks(offSingle);
         offWaiting = false;
+        if (volReceiverOn) {
+            try { unregisterReceiver(volReceiver); } catch (Exception ignored) { }
+            volReceiverOn = false;
+        }
+        if (silence != null) {
+            try { silence.stop(); } catch (Exception ignored) { }
+            try { silence.release(); } catch (Exception ignored) { }
+            silence = null;
+        }
+        if (raisedFrom >= 0 && audio != null) {
+            try {
+                if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 2) {
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, raisedFrom, 0);
+                }
+            } catch (Exception ignored) { }
+            raisedFrom = -1;
+        }
         if (session == null) return;
         try {
             session.setActive(false);
@@ -194,6 +288,7 @@ public class KeyService extends AccessibilityService {
         }
     };
 
+    /** Yol 1: ses kontrol oturumu tuşu aldı (müzik sesi değişmedi). */
     private void onScreenOffVolume(int direction) {
         Prefs.log(this, "Ekran kapalıyken ses tuşu geldi (" + (direction < 0 ? "kısma" : direction > 0 ? "açma" : "?") + ")");
         if (direction > 0) {
@@ -206,6 +301,7 @@ public class KeyService extends AccessibilityService {
             h.removeCallbacks(offSingle);
             offWaiting = false;
             offLast = 0;
+            Prefs.log(this, "Ekran kapalıyken iki kez basıldı");
             trigger();
         } else {
             offLast = now;
@@ -215,9 +311,33 @@ public class KeyService extends AccessibilityService {
         }
     }
 
+    private long musicLast = 0;
+
+    /** Yol 2: müzik sesi bir kademe azaldı. */
+    private void onScreenOffMusicDown(int prev) {
+        long now = SystemClock.uptimeMillis();
+        if (musicLast != 0 && now - musicLast <= DOUBLE_MS + 150) {
+            musicLast = 0;
+            // iki basışta kısılan sesi geri al
+            if (volBeforePress >= 0) {
+                try {
+                    ignoreVolUntil = SystemClock.uptimeMillis() + 500;
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, volBeforePress, 0);
+                } catch (Exception ignored) { }
+            }
+            volBeforePress = -1;
+            Prefs.log(this, "Ekran kapalıyken iki kez basıldı (müzik yolu)");
+            trigger();
+        } else {
+            musicLast = now;
+            volBeforePress = prev;
+        }
+    }
+
     private void adjustMusic(int dir) {
         if (audio == null) return;
         try {
+            ignoreVolUntil = SystemClock.uptimeMillis() + 400;
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0);
         } catch (Exception ignored) { }
     }
