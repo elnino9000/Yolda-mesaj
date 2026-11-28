@@ -31,6 +31,23 @@ final class Gemini {
 
     private Gemini() { }
 
+    /** Sen konuşurken sunucuyla bağlantıyı önceden kur (kayıt bitince zaman kazanılır). */
+    static void warmup() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(
+                            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").openConnection();
+                    c.setConnectTimeout(5000);
+                    c.setReadTimeout(5000);
+                    c.getResponseCode();
+                    read(c.getErrorStream() != null ? c.getErrorStream() : c.getInputStream());
+                } catch (Exception ignored) { }
+            }
+        }, "isinma").start();
+    }
+
     static String cmdPrompt(List<String> names) {
         StringBuilder b = new StringBuilder();
         b.append("Bu ses kaydında araç kullanan biri Türkçe olarak WhatsApp mesajı göndermek istiyor. ")

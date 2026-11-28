@@ -849,6 +849,7 @@ public class SendActivity extends Activity {
     }
 
     private void startAiListening() {
+        Gemini.warmup();
         pauseMusic();
         listening = true;
         setPulse(true);
@@ -874,7 +875,7 @@ public class SendActivity extends Activity {
                 if (live != null) live.setText("⏳ Anlıyorum…");
                 aiWaiting = true;
                 setPulse(true);
-                Prefs.log(SendActivity.this, "Kayıt bitti (" + (wav.length / 32000) + " sn, " + effects + ")");
+                Prefs.log(SendActivity.this, "Kayıt bitti (" + (wav.length / 3200) / 10.0 + " sn, " + effects + ")");
                 String prompt = myState == ST_CMD ? Gemini.cmdPrompt(namesForAi())
                         : Gemini.msgPrompt(target != null ? target.name : "kişi");
                 final int round = listenRound;
