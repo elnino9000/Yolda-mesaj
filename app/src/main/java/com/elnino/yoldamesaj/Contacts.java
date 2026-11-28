@@ -112,7 +112,7 @@ final class Contacts {
         String raw = spoken == null ? "" : spoken.toLowerCase(TR).trim();
         // kesme işaretinden sonrasını at: furkan'a -> furkan
         String noApos = raw.replaceAll("['’`][a-zçğıöşü]+", "");
-        String n = norm(noApos);
+        String n = norm(noApos).replaceAll("[0-9]+", " ").replaceAll("\\s+", " ").trim();
         if (!n.isEmpty()) out.add(n);
         String cut = n.replaceAll(" (a|e|ya|ye|na|ne)$", "").trim();
         if (!cut.isEmpty() && !out.contains(cut)) { out.add(cut); n = cut; }

@@ -183,7 +183,13 @@ public class KeyService extends AccessibilityService {
             if (!on && !Prefs.screenOff(KeyService.this)) return;
             Prefs.log(KeyService.this, (on ? "Ekran açık" : "Ekran kapalı") + ": ses (" + streamName(type) + ") "
                     + prev + " → " + now);
-            if (now < prev) onScreenOffMusicDown(type, prev, now);
+            if (now >= prev) return;
+            // aynı basış birkaç ses kanalında birden bildirilir: sadece birini say
+            long t = SystemClock.uptimeMillis();
+            if (t - lastVolEvent < 150) return;
+            if (!on && type != AudioManager.STREAM_MUSIC) return;
+            lastVolEvent = t;
+            onScreenOffMusicDown(type, prev, now);
         }
     };
 
@@ -340,13 +346,14 @@ public class KeyService extends AccessibilityService {
     private int musicStep = -1;   // tek basışta sesin kaç kademe düştüğü
 
     private int pressStream = -1;
+    private long lastVolEvent = 0;
 
     private void onScreenOffMusicDown(int stream, int prev, int cur) {
-        if (stream != pressStream) { musicLast = 0; pressStream = stream; }
+        pressStream = stream;
         long now = SystemClock.uptimeMillis();
         int drop = prev - cur;
         // telefon iki basışı tek olayda birleştirdiyse: düşüş, tek basışın iki katı
-        boolean merged = musicStep > 0 && drop >= musicStep * 2;
+        boolean merged = false;
         if (merged || (musicLast != 0 && now - musicLast <= 900)) {
             if (merged && (musicLast == 0 || now - musicLast > 900)) volBeforePress = prev;
             musicLast = 0;
