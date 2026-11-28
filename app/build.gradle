@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNo = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace 'com.elnino.yoldamesaj'
+    compileSdk 34
+
+    // Her derlemede aynı imza kullanılsın: güncellemeler eskisinin üstüne kurulabilsin
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    defaultConfig {
+        applicationId 'com.elnino.yoldamesaj'
+        minSdk 24
+        targetSdk 34
+        versionCode runNo
+        versionName "v${runNo}"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

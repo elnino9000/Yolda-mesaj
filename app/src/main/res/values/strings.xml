@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Yolda Mesaj</string>
+    <string name="service_label">Yolda Mesaj</string>
+    <string name="service_desc">Ses kısma tuşuna iki kez hızlıca basınca sesli WhatsApp mesajı ekranını açar. Mesajı onayladığında WhatsApp\'ta Gönder tuşuna senin yerine basar. Başka hiçbir şeyi okumaz, kaydetmez.</string>
+</resources>

@@ -1,0 +1,41 @@
+name: APK derle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: APK derle
+        run: gradle assembleDebug --no-daemon
+
+      - name: APK adını düzenle
+        run: cp app/build/outputs/apk/debug/app-debug.apk Yolda-Mesaj.apk
+
+      - name: Son sürüm olarak yayınla
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete son-surum --yes --cleanup-tag || true
+          gh release create son-surum Yolda-Mesaj.apk \
+            --target "$GITHUB_SHA" \
+            --title "Yolda Mesaj (son sürüm v${{ github.run_number }})" \
+            --notes "Telefondan indirip kur: Yolda-Mesaj.apk"
+          gh release edit son-surum --draft=false --latest
