@@ -58,12 +58,17 @@ public class MainActivity extends Activity {
         boolean bat = batteryFree();
 
         section("KURULUM");
-        step(perms, "1. Mikrofon ve rehber izni",
-                "Konuşmanı duymak ve kişiyi rehberden bulmak için.",
+        step(perms, "1. Mikrofon, rehber ve bildirim izni",
+                "Konuşmanı duymak, kişiyi rehberden bulmak ve ekran kapalıyken ekranı açabilmek için.",
                 "İzin ver", new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
-                                Manifest.permission.READ_CONTACTS}, 1);
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
+                                    Manifest.permission.READ_CONTACTS, "android.permission.POST_NOTIFICATIONS"}, 1);
+                        } else {
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
+                                    Manifest.permission.READ_CONTACTS}, 1);
+                        }
                     }
                 });
         step(acc, "2. Erişilebilirlik iznini aç",
@@ -135,6 +140,25 @@ public class MainActivity extends Activity {
                         + "Telefon kilitliyse GÖNDER'e bastığında parmak izinle kilidi açman istenir.",
                 16, false, Ui.GRAY);
         box.addView(note, Ui.lp(-1, -2, Ui.dp(this, 16)));
+        addLog();
+    }
+
+    private void addLog() {
+        section("SON OLAYLAR");
+        String l = Prefs.logText(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 16);
+        card.setPadding(p, p, p, p);
+        card.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 20)));
+        card.addView(Ui.text(this, l.isEmpty() ? "Henüz bir şey yok" : l, 15, true, Color.WHITE));
+        TextView clr = Ui.text(this, "Temizle", 16, true, Ui.BLUE);
+        clr.setPadding(0, Ui.dp(this, 12), 0, 0);
+        clr.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { Prefs.clearLog(MainActivity.this); render(); }
+        });
+        card.addView(clr);
+        box.addView(card, Ui.lp(-1, -2, Ui.dp(this, 12)));
     }
 
     private void section(String s) {

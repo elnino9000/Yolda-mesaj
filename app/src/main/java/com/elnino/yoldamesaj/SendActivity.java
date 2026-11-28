@@ -106,6 +106,10 @@ public class SendActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.BG);
+        Prefs.log(this, "Mesaj ekranı açıldı");
+        try {
+            ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(KeyService.NOTIF_ID);
+        } catch (Exception ignored) { }
         buildUi();
         buzz();
         start();

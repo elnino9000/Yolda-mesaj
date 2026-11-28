@@ -1,6 +1,10 @@
 package com.elnino.yoldamesaj;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -57,6 +61,7 @@ public class KeyService extends AccessibilityService {
         @Override
         public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                Prefs.log(KeyService.this, "Ekran kapandı");
                 startScreenOffListening();
             } else {
                 stopScreenOffListening();
@@ -77,6 +82,7 @@ public class KeyService extends AccessibilityService {
         } else {
             registerReceiver(screenReceiver, f);
         }
+        Prefs.log(this, "Servis çalışıyor");
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null && !pm.isInteractive()) startScreenOffListening();
     }
@@ -123,6 +129,7 @@ public class KeyService extends AccessibilityService {
             h.removeCallbacks(singlePress);
             waitingSingle = false;
             lastDown = 0;
+            Prefs.log(this, "Ekran açıkken iki kez basıldı");
             trigger();
         } else {
             lastDown = now;
@@ -158,8 +165,10 @@ public class KeyService extends AccessibilityService {
                 }
             });
             session.setActive(true);
+            Prefs.log(this, "Ekran kapalı dinleme açıldı");
         } catch (Exception ex) {
             session = null;
+            Prefs.log(this, "Ekran kapalı dinleme AÇILAMADI: " + ex.getMessage());
         }
     }
 
@@ -185,6 +194,7 @@ public class KeyService extends AccessibilityService {
     };
 
     private void onScreenOffVolume(int direction) {
+        Prefs.log(this, "Ekran kapalıyken ses tuşu geldi (" + (direction < 0 ? "kısma" : direction > 0 ? "açma" : "?") + ")");
         if (direction > 0) {
             adjustMusic(AudioManager.ADJUST_RAISE);
             return;
@@ -214,13 +224,63 @@ public class KeyService extends AccessibilityService {
     // ---------------- Tetikleme ----------------
 
     private void trigger() {
-        // ekran kapanırken açtığımız oturum, ekran açılınca kendiliğinden kapanacak
         Intent i = new Intent(this, SendActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         i.putExtra(SendActivity.EXTRA_FRESH, SystemClock.uptimeMillis());
+
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        boolean screenOff = pm != null && !pm.isInteractive();
+        // ekranı uyandır
+        if (screenOff) {
+            try {
+                @SuppressWarnings("deprecation")
+                PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.FULL_WAKE_LOCK
+                        | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE, "YoldaMesaj:uyan");
+                wl.acquire(4000);
+            } catch (Exception e) {
+                Prefs.log(this, "Ekran uyandırılamadı: " + e.getMessage());
+            }
+        }
         try {
             startActivity(i);
-        } catch (Exception ignored) { }
+            Prefs.log(this, "Mesaj ekranı açılıyor");
+        } catch (Exception e) {
+            Prefs.log(this, "Mesaj ekranı açılamadı: " + e.getMessage());
+        }
+        // yedek yol: kilit ekranında tam ekran bildirim
+        if (screenOff) postFullScreen(i);
+    }
+
+    static final int NOTIF_ID = 77;
+
+    private void postFullScreen(Intent i) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel("tetik", "Mesaj ekranı",
+                        NotificationManager.IMPORTANCE_HIGH);
+                ch.setSound(null, null);
+                ch.enableVibration(false);
+                nm.createNotificationChannel(ch);
+            }
+            PendingIntent pi = PendingIntent.getActivity(this, 1, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, "tetik") : new Notification.Builder(this);
+            b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                    .setContentTitle("Yolda Mesaj")
+                    .setContentText("Kime mesaj gönderelim?")
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .setPriority(Notification.PRIORITY_MAX)
+                    .setAutoCancel(true)
+                    .setTimeoutAfter(30000)
+                    .setContentIntent(pi)
+                    .setFullScreenIntent(pi, true);
+            nm.notify(NOTIF_ID, b.build());
+        } catch (Exception e) {
+            Prefs.log(this, "Bildirim yolu çalışmadı: " + e.getMessage());
+        }
     }
 
     // ---------------- WhatsApp'ta Gönder'e basma ----------------
