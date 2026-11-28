@@ -169,13 +169,16 @@ public class KeyService extends AccessibilityService {
         @Override
         public void onReceive(Context c, Intent i) {
             int type = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
-            if (type != AudioManager.STREAM_MUSIC) return;
             int now = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1);
             int prev = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1);
+            if (type != AudioManager.STREAM_MUSIC) {
+                Prefs.log(KeyService.this, "Ekran kapalı: başka ses (" + type + ") " + prev + " → " + now);
+                return;
+            }
             if (SystemClock.uptimeMillis() < ignoreVolUntil) return;
             if (now < 0 || prev < 0 || now == prev) return;
             Prefs.log(KeyService.this, "Ekran kapalı: müzik sesi " + prev + " → " + now);
-            if (now < prev) onScreenOffMusicDown(prev);
+            if (now < prev) onScreenOffMusicDown(prev, now);
         }
     };
 
@@ -314,9 +317,15 @@ public class KeyService extends AccessibilityService {
     private long musicLast = 0;
 
     /** Yol 2: müzik sesi bir kademe azaldı. */
-    private void onScreenOffMusicDown(int prev) {
+    private int musicStep = -1;   // tek basışta sesin kaç kademe düştüğü
+
+    private void onScreenOffMusicDown(int prev, int cur) {
         long now = SystemClock.uptimeMillis();
-        if (musicLast != 0 && now - musicLast <= DOUBLE_MS + 150) {
+        int drop = prev - cur;
+        // telefon iki basışı tek olayda birleştirdiyse: düşüş, tek basışın iki katı
+        boolean merged = musicStep > 0 && drop >= musicStep * 2;
+        if (merged || (musicLast != 0 && now - musicLast <= 900)) {
+            if (merged && (musicLast == 0 || now - musicLast > 900)) volBeforePress = prev;
             musicLast = 0;
             // iki basışta kısılan sesi geri al
             if (volBeforePress >= 0) {
@@ -331,6 +340,7 @@ public class KeyService extends AccessibilityService {
         } else {
             musicLast = now;
             volBeforePress = prev;
+            if (musicStep < 0 || drop < musicStep) musicStep = drop;
         }
     }
 

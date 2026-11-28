@@ -24,7 +24,7 @@ final class Prefs {
     static synchronized void logNow(Context c, String msg) { write(c, msg, true); }
 
     private static void write(Context c, String msg, boolean now) {
-        String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+        String t = new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date());
         String old = p(c).getString("kayit", "");
         String all = t + "  " + msg + (old.isEmpty() ? "" : "\n" + old);
         String[] lines = all.split("\n");
