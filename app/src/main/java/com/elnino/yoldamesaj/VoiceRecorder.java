@@ -97,11 +97,12 @@ final class VoiceRecorder {
             boolean speech = false;
             int speechFrames = 0;
             int silentFrames = 0;
+            boolean forceSend = false;
             double speechLevel = 0;       // konuşmanın ortalama gücü
             final int calib = 15;         // ilk 300 ms ortam sesi ölçümü
-            final int endSilence = 50;    // 1 sn konuşma yok → bitti
+            final int endSilence = 40;    // 0,8 sn konuşma yok → bitti
             final int maxFrames = 50 * maxSeconds;
-            final int noSpeechMax = 50 * 6; // 6 sn hiç konuşma yoksa
+            final int noSpeechMax = 50 * 5; // 5 sn konuşma başlangıcı fark edilmezse yine de gönder
 
             while (running && !stopNow) {
                 int n = ar.read(frame, 0, frame.length);
@@ -119,23 +120,24 @@ final class VoiceRecorder {
                     floor = floor == 0 ? rms : (floor * 0.8 + rms * 0.2);
                     continue;
                 }
-                double startTh = Math.max(floor * 2.8, 450);
-                double stopTh = Math.max(floor * 1.8, 300);
+                // gürültülü ortamda da konuşmayı fark etmek için düşük eşik
+                double startTh = Math.max(floor * 1.6, 250);
+                double stopTh = Math.max(floor * 1.25, 180);
                 if (!speech) {
                     if (rms > startTh) {
-                        if (++speechFrames >= 4) {
+                        if (++speechFrames >= 3) {
                             speech = true;
                             main.post(new Runnable() { @Override public void run() { l.onSpeechStart(); } });
                         }
                     } else {
                         speechFrames = 0;
-                        floor = floor * 0.97 + rms * 0.03; // gürültü seviyesi zamanla uyum sağlar
+                        if (rms < floor * 1.3) floor = floor * 0.97 + rms * 0.03; // ortam sesi yavaşça güncellenir
                     }
-                    if (frames > noSpeechMax) break;
+                    if (frames > noSpeechMax) { forceSend = true; break; }
                 } else {
                     // arkada müzik/radyo varsa: konuşmanın gücünün %45'inin altı "sessizlik" sayılır
                     if (rms > stopTh) speechLevel = speechLevel == 0 ? rms : speechLevel * 0.95 + rms * 0.05;
-                    double endTh = Math.max(stopTh, speechLevel * 0.45);
+                    double endTh = Math.max(stopTh, speechLevel * 0.5);
                     if (rms < endTh) silentFrames++; else silentFrames = 0;
                     if (silentFrames >= endSilence) break;
                 }
@@ -145,9 +147,11 @@ final class VoiceRecorder {
             }
             try { ar.stop(); } catch (Exception ignored) { }
             final boolean cancelled = !running;
-            final boolean heard = speech || stopNow;
+            final boolean heard = speech || stopNow || forceSend;
+            final String levels = " | ortam " + Math.round(floor) + ", ses " + Math.round(speechLevel)
+                    + (speech ? "" : ", konuşma başlangıcı fark edilmedi");
             final byte[] wav = wav(pcm.toByteArray());
-            final String effects = fx.length() == 0 ? "telefon desteklemiyor" : fx.toString();
+            final String effects = (fx.length() == 0 ? "efekt yok" : fx.toString()) + levels;
             running = false;
             if (cancelled) return;
             main.post(new Runnable() {
