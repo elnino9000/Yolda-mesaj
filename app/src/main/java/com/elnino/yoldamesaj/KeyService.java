@@ -85,6 +85,7 @@ public class KeyService extends AccessibilityService {
         } else {
             registerReceiver(screenReceiver, f);
         }
+        registerVolumeWatch();
         Prefs.log(this, "Servis çalışıyor");
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null && !pm.isInteractive()) startScreenOffListening();
@@ -94,6 +95,8 @@ public class KeyService extends AccessibilityService {
     public void onDestroy() {
         instance = null;
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
+        try { if (volReceiverOn) unregisterReceiver(volReceiver); } catch (Exception ignored) { }
+        volReceiverOn = false;
         stopScreenOffListening();
         super.onDestroy();
     }
@@ -146,6 +149,7 @@ public class KeyService extends AccessibilityService {
     private void lowerVolumeNormally() {
         if (audio == null) return;
         try {
+            ignoreVolUntil = SystemClock.uptimeMillis() + 400;
             audio.adjustSuggestedStreamVolume(AudioManager.ADJUST_LOWER,
                     AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
         } catch (Exception ignored) { }
@@ -171,16 +175,41 @@ public class KeyService extends AccessibilityService {
             int type = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
             int now = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1);
             int prev = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1);
-            if (type != AudioManager.STREAM_MUSIC) {
-                Prefs.log(KeyService.this, "Ekran kapalı: başka ses (" + type + ") " + prev + " → " + now);
-                return;
-            }
             if (SystemClock.uptimeMillis() < ignoreVolUntil) return;
             if (now < 0 || prev < 0 || now == prev) return;
-            Prefs.log(KeyService.this, "Ekran kapalı: müzik sesi " + prev + " → " + now);
-            if (now < prev) onScreenOffMusicDown(prev, now);
+            if (!Prefs.enabled(KeyService.this) || SendActivity.visible) return;
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            boolean on = pm != null && pm.isInteractive();
+            if (!on && !Prefs.screenOff(KeyService.this)) return;
+            Prefs.log(KeyService.this, (on ? "Ekran açık" : "Ekran kapalı") + ": ses (" + streamName(type) + ") "
+                    + prev + " → " + now);
+            if (now < prev) onScreenOffMusicDown(type, prev, now);
         }
     };
+
+    private static String streamName(int t) {
+        switch (t) {
+            case AudioManager.STREAM_MUSIC: return "medya";
+            case AudioManager.STREAM_RING: return "zil";
+            case AudioManager.STREAM_NOTIFICATION: return "bildirim";
+            case AudioManager.STREAM_ALARM: return "alarm";
+            case AudioManager.STREAM_VOICE_CALL: return "arama";
+            case AudioManager.STREAM_SYSTEM: return "sistem";
+            default: return String.valueOf(t);
+        }
+    }
+
+    private void registerVolumeWatch() {
+        if (volReceiverOn) return;
+        try {
+            IntentFilter f = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(volReceiver, f, Context.RECEIVER_EXPORTED);
+            else registerReceiver(volReceiver, f);
+            volReceiverOn = true;
+        } catch (Exception e) {
+            Prefs.log(this, "Ses izleme açılamadı: " + e.getMessage());
+        }
+    }
 
     private void startScreenOffListening() {
         if (!Prefs.enabled(this) || !Prefs.screenOff(this)) return;
@@ -197,13 +226,8 @@ public class KeyService extends AccessibilityService {
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0);
             }
         } catch (Exception ignored) { }
-        // 3) ses değişimini dinle
-        try {
-            IntentFilter f = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(volReceiver, f, Context.RECEIVER_EXPORTED);
-            else registerReceiver(volReceiver, f);
-            volReceiverOn = true;
-        } catch (Exception ignored) { }
+        // 3) ses değişimi zaten her zaman izleniyor
+        registerVolumeWatch();
         // 4) ses kontrol oturumu
         try {
             session = new MediaSession(this, "YoldaMesaj");
@@ -256,10 +280,6 @@ public class KeyService extends AccessibilityService {
     private void stopScreenOffListening() {
         h.removeCallbacks(offSingle);
         offWaiting = false;
-        if (volReceiverOn) {
-            try { unregisterReceiver(volReceiver); } catch (Exception ignored) { }
-            volReceiverOn = false;
-        }
         if (silence != null) {
             try { silence.stop(); } catch (Exception ignored) { }
             try { silence.release(); } catch (Exception ignored) { }
@@ -319,7 +339,10 @@ public class KeyService extends AccessibilityService {
     /** Yol 2: müzik sesi bir kademe azaldı. */
     private int musicStep = -1;   // tek basışta sesin kaç kademe düştüğü
 
-    private void onScreenOffMusicDown(int prev, int cur) {
+    private int pressStream = -1;
+
+    private void onScreenOffMusicDown(int stream, int prev, int cur) {
+        if (stream != pressStream) { musicLast = 0; pressStream = stream; }
         long now = SystemClock.uptimeMillis();
         int drop = prev - cur;
         // telefon iki basışı tek olayda birleştirdiyse: düşüş, tek basışın iki katı
@@ -331,11 +354,11 @@ public class KeyService extends AccessibilityService {
             if (volBeforePress >= 0) {
                 try {
                     ignoreVolUntil = SystemClock.uptimeMillis() + 500;
-                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, volBeforePress, 0);
+                    audio.setStreamVolume(stream, volBeforePress, 0);
                 } catch (Exception ignored) { }
             }
             volBeforePress = -1;
-            Prefs.log(this, "Ekran kapalıyken iki kez basıldı (müzik yolu)");
+            Prefs.log(this, "İki kez basıldı (ses seviyesi yolu)");
             trigger();
         } else {
             musicLast = now;
