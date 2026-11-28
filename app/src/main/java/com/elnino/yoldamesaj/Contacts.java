@@ -179,7 +179,41 @@ final class Contacts {
         // benzerlik
         double sim = similarity(cs, said);
         for (String w : cw) sim = Math.max(sim, similarity(w, said) - 0.04);
-        return sim * 0.85;
+        // ses benzerliği: "vaylo" ~ "bay lo", "furkan" ~ "gürkan"
+        String ps = phon(said);
+        double ph = similarity(phon(cs), ps);
+        for (String w : cw) ph = Math.max(ph, similarity(phon(w), ps) - 0.04);
+        if (!ps.isEmpty() && phon(cs).equals(ps)) ph = 1.0;
+        return Math.max(sim * 0.85, ph * 0.8);
+    }
+
+    /** Kulağa benzer harfleri eşitler, boşlukları atar. */
+    static String phon(String s) {
+        String x = s.replaceAll("[^a-zçğıöşü0-9]", "");
+        StringBuilder b = new StringBuilder();
+        char last = 0;
+        for (int i = 0; i < x.length(); i++) {
+            char c = x.charAt(i);
+            switch (c) {
+                case 'v': case 'w': c = 'b'; break;
+                case 'p': c = 'b'; break;
+                case 'ğ': case 'h': continue;
+                case 'g': case 'q': c = 'k'; break;
+                case 'ı': c = 'i'; break;
+                case 'ö': c = 'o'; break;
+                case 'ü': c = 'u'; break;
+                case 'ş': c = 's'; break;
+                case 'ç': case 'j': c = 'c'; break;
+                case 'd': c = 't'; break;
+                case 'z': c = 's'; break;
+                case 'y': c = 'i'; break;
+                default: break;
+            }
+            if (c == last) continue;
+            b.append(c);
+            last = c;
+        }
+        return b.toString();
     }
 
     private static String stripEmoji(String s) {
