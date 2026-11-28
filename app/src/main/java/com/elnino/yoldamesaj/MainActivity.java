@@ -51,7 +51,6 @@ public class MainActivity extends Activity {
         String ver = "";
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         box.addView(Ui.text(this, "Sürüm " + ver, 15, true, Ui.GREEN));
-        SilenceService.start(this);
         box.addView(Ui.text(this,
                 "Ses kısma tuşuna iki kez hızlıca bas → \"Aşkıma mesaj gönder\" de → mesajını söyle → "
                         + "yazılı halini gör → GÖNDER. Mesaj WhatsApp'tan gider.",
@@ -62,17 +61,12 @@ public class MainActivity extends Activity {
         boolean bat = batteryFree();
 
         section("KURULUM");
-        step(perms, "1. Mikrofon, rehber ve bildirim izni",
-                "Konuşmanı duymak, kişiyi rehberden bulmak ve ekran kapalıyken ekranı açabilmek için.",
+        step(perms, "1. Mikrofon ve rehber izni",
+                "Konuşmanı duymak ve kişiyi rehberden bulmak için.",
                 "İzin ver", new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        if (android.os.Build.VERSION.SDK_INT >= 33) {
-                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
-                                    Manifest.permission.READ_CONTACTS, "android.permission.POST_NOTIFICATIONS"}, 1);
-                        } else {
-                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
-                                    Manifest.permission.READ_CONTACTS}, 1);
-                        }
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
+                                Manifest.permission.READ_CONTACTS}, 1);
                     }
                 });
         step(acc, "2. Erişilebilirlik iznini aç",
@@ -94,29 +88,11 @@ public class MainActivity extends Activity {
                     }
                 });
         step(false, "4. Xiaomi izinleri",
-                "Açılan sayfada şunları AÇ:\n• Kilit ekranında göster\n• Arka planda çalışırken açılır pencere göster\n"
-                        + "• Otomatik başlatma (varsa)",
+                "Açılan sayfada şunları AÇ:\n• Arka planda çalışırken açılır pencere göster\n"
+                        + "• Kilit ekranında göster\n• Otomatik başlatma (varsa)",
                 "İzinleri aç", new View.OnClickListener() {
                     @Override public void onClick(View v) { openXiaomiPerms(); }
                 });
-        step(false, "5. Kamera kısayolunu kapat",
-                "Xiaomi'de ses kısmaya iki kez basmak kamerayı açıyor olabilir. "
-                        + "Ayarlar › Kilit ekranı (veya Ek ayarlar › Düğme kısayolları) › "
-                        + "\"Kamerayı başlat\" seçeneğini KAPAT.",
-                "Ayarları aç", new View.OnClickListener() {
-                    @Override public void onClick(View v) { open(new Intent(Settings.ACTION_SETTINGS)); }
-                });
-
-        boolean asst = isAssistant();
-        step(asst, "6. Güç tuşu kısayolu (ekran kapalıyken)",
-                "Xiaomi ekran kapalıyken ses tuşunu uygulamalara vermiyor. Bunun yerine güç tuşunu "
-                        + "yarım saniye basılı tut: ekran kapalı da olsa mesaj ekranı açılır.\n"
-                        + "Açılan sayfada \"Dijital asistan uygulaması\" (veya \"Varsayılan dijital yardımcı\") "
-                        + "kısmından Yolda Mesaj'ı seç.",
-                "Ayarları aç", new View.OnClickListener() {
-                    @Override public void onClick(View v) { openAssistantSettings(); }
-                });
-
         aiCard();
 
         section("AYARLAR");
@@ -124,15 +100,6 @@ public class MainActivity extends Activity {
                 Prefs.enabled(this), new Switch.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
                         Prefs.setEnabled(MainActivity.this, v);
-                        if (v) SilenceService.start(MainActivity.this); else SilenceService.stop(MainActivity.this);
-                    }
-                });
-        toggle("Ekran kapalıyken ses tuşu (deneysel)",
-                "Senin telefonda çalışmadı. Açarsan kalıcı bir bildirim çıkar. Güç tuşu kısayolunu kullan.",
-                Prefs.screenOff(this), new Switch.OnCheckedChangeListener() {
-                    @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
-                        Prefs.setScreenOff(MainActivity.this, v);
-                        if (v) SilenceService.start(MainActivity.this); else SilenceService.stop(MainActivity.this);
                     }
                 });
         toggle("Kişiden sonra hemen dinlesin", "Kapalıysa mesaj için mikrofona dokunursun.",
@@ -286,27 +253,6 @@ public class MainActivity extends Activity {
         s.setOnCheckedChangeListener(l);
         card.addView(s);
         box.addView(card, Ui.lp(-1, -2, Ui.dp(this, 12)));
-    }
-
-    private boolean isAssistant() {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                android.app.role.RoleManager rm = getSystemService(android.app.role.RoleManager.class);
-                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-                    return rm.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT);
-                }
-            }
-            String a = Settings.Secure.getString(getContentResolver(), "assistant");
-            return a != null && a.startsWith(getPackageName() + "/");
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private void openAssistantSettings() {
-        if (open(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))) return;
-        if (open(new Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS"))) return;
-        open(new Intent(Settings.ACTION_SETTINGS));
     }
 
     private boolean hasPerms() {

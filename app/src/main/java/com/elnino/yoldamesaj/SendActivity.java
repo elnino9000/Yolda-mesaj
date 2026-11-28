@@ -110,9 +110,6 @@ public class SendActivity extends Activity {
         getWindow().setNavigationBarColor(Ui.BG);
         Prefs.log(this, "Mesaj ekranı açıldı" + (getIntent() != null && getIntent().getAction() != null
                 && getIntent().getAction().contains("ASSIST") ? " (güç tuşu)" : ""));
-        try {
-            ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(KeyService.NOTIF_ID);
-        } catch (Exception ignored) { }
         buildUi();
         buzz();
         start();
