@@ -20,14 +20,18 @@ final class Prefs {
     static void setAutoListenMessage(Context c, boolean v) { p(c).edit().putBoolean("oto_dinle", v).apply(); }
 
     /** Son olaylar (sorun bulmak için). */
-    static synchronized void log(Context c, String msg) {
+    static synchronized void log(Context c, String msg) { write(c, msg, false); }
+    static synchronized void logNow(Context c, String msg) { write(c, msg, true); }
+
+    private static void write(Context c, String msg, boolean now) {
         String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
         String old = p(c).getString("kayit", "");
         String all = t + "  " + msg + (old.isEmpty() ? "" : "\n" + old);
         String[] lines = all.split("\n");
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < lines.length && i < 20; i++) { if (i > 0) b.append('\n'); b.append(lines[i]); }
-        p(c).edit().putString("kayit", b.toString()).apply();
+        SharedPreferences.Editor e = p(c).edit().putString("kayit", b.toString());
+        if (now) e.commit(); else e.apply();
     }
     static String logText(Context c) { return p(c).getString("kayit", ""); }
     static void clearLog(Context c) { p(c).edit().remove("kayit").apply(); }

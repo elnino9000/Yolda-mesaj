@@ -111,6 +111,7 @@ public class KeyService extends AccessibilityService {
         if (SendActivity.visible) return false; // mesaj ekranı açıkken tuş normal çalışsın
 
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (e.getRepeatCount() == 0) Prefs.log(this, "Ses kısma tuşu (ekran açık)");
             if (e.getRepeatCount() > 0) {
                 // basılı tutuluyor: normal ses kısma
                 h.removeCallbacks(singlePress);
