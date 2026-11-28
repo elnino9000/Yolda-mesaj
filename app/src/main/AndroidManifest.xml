@@ -48,7 +48,7 @@
         <!-- Ses kısma tuşunu dinleyen ve WhatsApp'ta Gönder'e basan servis -->
         <service
             android:name=".KeyService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
