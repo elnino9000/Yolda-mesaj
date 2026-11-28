@@ -26,7 +26,8 @@ final class Gemini {
     }
 
     // önce en yeni, olmazsa bir önceki model
-    private static final String[] MODELS = {"gemini-3.5-flash", "gemini-2.5-flash"};
+    // hızlı modeller (uzun "düşünme" yapmazlar): 1-3 saniyede cevap
+    private static final String[] MODELS = {"gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"};
 
     private Gemini() { }
 
@@ -66,11 +67,14 @@ final class Gemini {
                 String lastErr = "bilinmeyen hata";
                 for (String model : MODELS) {
                     try {
+                        long t0 = System.currentTimeMillis();
                         final JSONObject res = call(key, model, prompt, wav);
+                        res.put("_model", model);
+                        res.put("_sn", (System.currentTimeMillis() - t0) / 100 / 10.0);
                         main.post(new Runnable() { @Override public void run() { cb.onResult(res); } });
                         return;
                     } catch (Exception e) {
-                        lastErr = e.getMessage();
+                        lastErr = model + ": " + e.getMessage();
                         if (lastErr != null && (lastErr.contains("API key") || lastErr.contains("401")
                                 || lastErr.contains("403"))) break; // anahtar hatası: diğer model de olmaz
                     }
@@ -85,7 +89,7 @@ final class Gemini {
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setConnectTimeout(8000);
-        c.setReadTimeout(20000);
+        c.setReadTimeout(12000);
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json; charset=utf-8");

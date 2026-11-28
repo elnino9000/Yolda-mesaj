@@ -84,6 +84,7 @@ public class SendActivity extends Activity {
     // konuşma tanıma
     private final VoiceRecorder vrec = new VoiceRecorder();
     private boolean aiFailed = false;
+    private boolean aiWaiting = false;
     private SpeechRecognizer rec;
     private final List<ComponentName> cands = new ArrayList<ComponentName>();
     private int candIdx = 0;
@@ -231,6 +232,10 @@ public class SendActivity extends Activity {
             @Override
             public void onClick(View v) {
                 if (vrec.isRunning()) { vrec.finish(); return; } // konuşmam bitti
+                if (aiWaiting) {
+                    Toast.makeText(SendActivity.this, "Bekle, söylediğini anlıyorum…", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 if (listening) stopListening(); else listenSoon();
             }
         });
@@ -785,6 +790,7 @@ public class SendActivity extends Activity {
 
     private void stopListening() {
         vrec.cancel();
+        aiWaiting = false;
         listenRound++;
         listening = false;
         setPulse(false);
@@ -826,18 +832,27 @@ public class SendActivity extends Activity {
                 listening = false;
                 setPulse(false);
                 if (state != myState || isFinishing()) return;
-                if (live != null) live.setText("Anlıyorum…");
+                if (live != null) live.setText("⏳ Anlıyorum…");
+                aiWaiting = true;
+                setPulse(true);
                 Prefs.log(SendActivity.this, "Kayıt bitti (" + (wav.length / 32000) + " sn, " + effects + ")");
                 String prompt = myState == ST_CMD ? Gemini.cmdPrompt(namesForAi())
                         : Gemini.msgPrompt(target != null ? target.name : "kişi");
                 final int round = listenRound;
                 Gemini.ask(Prefs.geminiKey(SendActivity.this), prompt, wav, new Gemini.Callback() {
                     @Override public void onResult(org.json.JSONObject j) {
-                        if (round != listenRound || state != myState || isFinishing()) return;
+                        aiWaiting = false;
+                        setPulse(false);
+                        if (round != listenRound || state != myState || isFinishing()) {
+                            Prefs.log(SendActivity.this, "Yapay zekâ cevabı geç geldi, atlandı");
+                            return;
+                        }
                         Prefs.log(SendActivity.this, "Yapay zekâ: " + j.toString());
                         handleAi(j);
                     }
                     @Override public void onError(String msg) {
+                        aiWaiting = false;
+                        setPulse(false);
                         if (round != listenRound || isFinishing()) return;
                         Prefs.log(SendActivity.this, "Yapay zekâ hatası: " + msg);
                         aiFailed = true;
